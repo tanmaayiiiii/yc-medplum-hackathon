@@ -4,7 +4,7 @@ import {
   getDeepgramApiKey,
   transcribeWithDeepgram,
 } from "../../../lib/deepgram";
-import { hasMedplumConfiguration, saveTranscriptToMedplum } from "../../../lib/medplum-store";
+import { hasMedplumConfiguration, saveTranscriptToSearch } from "../../../lib/medplum-store";
 
 export const runtime = "nodejs";
 
@@ -33,18 +33,18 @@ export async function POST(request: Request) {
     const result = await transcribeWithDeepgram(audio, apiKey);
     if (hasMedplumConfiguration()) {
       try {
-        const saved = await saveTranscriptToMedplum(result, audio.name || null);
+        const saved = await saveTranscriptToSearch(result, audio.name || null);
         return NextResponse.json({
           ...result,
-          medplum: {
-            saved: true,
-            ...saved,
-          },
+          ...saved,
         });
       } catch {
         return NextResponse.json({
           ...result,
           medplum: {
+            saved: false,
+          },
+          moss: {
             saved: false,
           },
         });
@@ -54,6 +54,9 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ...result,
       medplum: {
+        saved: false,
+      },
+      moss: {
         saved: false,
       },
     });

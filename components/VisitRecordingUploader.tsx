@@ -35,6 +35,35 @@ type SpeakerLabel = "Speaker" | "Doctor" | "Patient" | "Other";
 
 type SpeakerLabels = Record<number, SpeakerLabel>;
 
+type VisitTranscribeApiResponse = VisitTranscriptionResult & {
+  medplum?: {
+    saved: boolean;
+    patientId?: string;
+    encounterId?: string;
+    documentReferenceId?: string;
+    binaryId?: string;
+  };
+  moss?: {
+    saved: boolean;
+    indexName?: string;
+    docCount?: number;
+  };
+};
+
+type VisitKnowledgeMatch = {
+  id: string;
+  text: string;
+  score: number;
+  metadata?: Record<string, string>;
+  payload?: string;
+};
+
+type VisitKnowledgeSearchResult = {
+  query: string;
+  indexName: string;
+  docs: VisitKnowledgeMatch[];
+};
+
 const SPEAKER_LABEL_OPTIONS: Array<{ label: string; value: SpeakerLabel }> = [
   { label: "Speaker", value: "Speaker" },
   { label: "Doctor", value: "Doctor" },
@@ -133,6 +162,12 @@ export default function VisitRecordingUploader() {
   const [speakerLabels, setSpeakerLabels] = useState<SpeakerLabels>({});
   const [isDragging, setIsDragging] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied">("idle");
+  const [mossIndexName, setMossIndexName] = useState<string | null>(null);
+  const [patientQuestion, setPatientQuestion] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchResult, setSearchResult] =
+    useState<VisitKnowledgeSearchResult | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const mediaChunksRef = useRef<BlobPart[]>([]);
@@ -147,6 +182,10 @@ export default function VisitRecordingUploader() {
     setResult(null);
     setSpeakerLabels({});
     setCopyState("idle");
+    setMossIndexName(null);
+    setPatientQuestion("");
+    setSearchError(null);
+    setSearchResult(null);
   };
 
   const stopRecordingResources = () => {
@@ -210,7 +249,7 @@ export default function VisitRecordingUploader() {
       });
 
       const payload = (await response.json().catch(() => null)) as
-        | VisitTranscriptionResult
+        | VisitTranscribeApiResponse
         | { error?: string }
         | null;
 
@@ -229,6 +268,7 @@ export default function VisitRecordingUploader() {
       }
 
       setResult(payload);
+      setMossIndexName(payload.moss?.indexName ?? null);
       const initialLabels: SpeakerLabels = {};
       getSpeakerIds(payload.utterances).forEach((speaker) => {
         initialLabels[speaker] = "Speaker";
@@ -374,6 +414,57 @@ export default function VisitRecordingUploader() {
     await navigator.clipboard.writeText(transcriptText);
     setCopyState("copied");
     window.setTimeout(() => setCopyState("idle"), 1500);
+  };
+
+  const handleSearchPatientQuestion = async () => {
+    if (!mossIndexName || !patientQuestion.trim() || isSearching) {
+      return;
+    }
+
+    setSearchError(null);
+    setSearchResult(null);
+    setIsSearching(true);
+
+    try {
+      const response = await fetch("/api/search-visit-context", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          indexName: mossIndexName,
+          query: patientQuestion.trim(),
+          topK: 5,
+        }),
+      });
+
+      const payload = (await response.json().catch(() => null)) as
+        | VisitKnowledgeSearchResult
+        | { error?: string }
+        | null;
+
+      if (!response.ok) {
+        const message =
+          payload && "error" in payload && typeof payload.error === "string"
+            ? payload.error
+            : "We could not search the visit context.";
+        throw new Error(message);
+      }
+
+      if (!payload || !("docs" in payload)) {
+        throw new Error("We could not search the visit context.");
+      }
+
+      setSearchResult(payload);
+    } catch (searchSubmissionError) {
+      setSearchError(
+        searchSubmissionError instanceof Error
+          ? searchSubmissionError.message
+          : "We could not search the visit context.",
+      );
+    } finally {
+      setIsSearching(false);
+    }
   };
 
   const handleDownload = () => {
@@ -556,6 +647,70 @@ export default function VisitRecordingUploader() {
               <div className="transcript-box">
                 <pre>{transcriptText}</pre>
               </div>
+            </div>
+
+            <div className="moss-panel">
+              <h2>Ask a patient question</h2>
+              <p>
+                Moss uses the saved visit snippets to pull back the most relevant
+                transcript lines for a question like, "What follow-up did the
+                doctor recommend?"
+              </p>
+
+              <div className="question-row">
+                <input
+                  className="question-input"
+                  type="text"
+                  value={patientQuestion}
+                  onChange={(event) => setPatientQuestion(event.target.value)}
+                  placeholder="Ask about this visit..."
+                />
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={handleSearchPatientQuestion}
+                  disabled={!mossIndexName || !patientQuestion.trim() || isSearching}
+                >
+                  {isSearching ? "Searching..." : "Search with Moss"}
+                </button>
+              </div>
+
+              {!mossIndexName ? (
+                <p className="notice-inline">
+                  Moss indexing was not available for this transcript, so this
+                  question search is disabled.
+                </p>
+              ) : null}
+
+              {searchError ? <p className="error">{searchError}</p> : null}
+
+              {searchResult ? (
+                <div className="moss-results">
+                  <p className="moss-result-meta">
+                    Found {searchResult.docs.length} match
+                    {searchResult.docs.length === 1 ? "" : "es"} for{" "}
+                    <strong>{searchResult.query}</strong>
+                  </p>
+
+                  <div className="moss-result-list">
+                    {searchResult.docs.map((doc) => (
+                      <article key={doc.id} className="moss-result-card">
+                        <p className="moss-result-score">
+                          Score {doc.score.toFixed(3)}
+                        </p>
+                        <p className="moss-result-text">{doc.text}</p>
+                        {doc.metadata ? (
+                          <p className="moss-result-meta">
+                            {Object.entries(doc.metadata)
+                              .map(([key, value]) => `${key}: ${value}`)
+                              .join(" · ")}
+                          </p>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </>
         )}

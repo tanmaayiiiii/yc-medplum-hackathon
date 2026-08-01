@@ -238,7 +238,8 @@ h2 {
 
 .speaker-mapping,
 .transcript,
-.utterances {
+.utterances,
+.moss-panel {
   margin-top: 22px;
 }
 
@@ -293,6 +294,81 @@ h2 {
   color: #1b2524;
 }
 
+.moss-panel {
+  padding: 22px;
+  border-radius: 28px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.moss-panel p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.question-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.question-input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: white;
+  color: var(--text);
+}
+
+.notice-inline {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(17, 58, 102, 0.08);
+  color: #28405f;
+}
+
+.moss-results {
+  margin-top: 18px;
+}
+
+.moss-result-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.moss-result-card {
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.moss-result-score {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.moss-result-text {
+  margin: 10px 0 0;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.moss-result-meta {
+  margin: 10px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
 .utterances {
   padding: 22px;
   border-radius: 28px;
@@ -336,7 +412,8 @@ h2 {
 
   .file-meta,
   .result-head,
-  .transcript-actions {
+  .transcript-actions,
+  .question-row {
     grid-template-columns: 1fr;
   }
 }

@@ -1,6 +1,7 @@
 import type { Binary, DocumentReference, Encounter, Patient } from "@medplum/fhirtypes";
 import type { VisitTranscriptionResult } from "../types/transcription";
 import { getMedplumClient } from "./medplum";
+import { saveTranscriptToMoss } from "./moss-store";
 
 const DEMO_IDENTIFIER_SYSTEM = "urn:medplum:yc-medplum-hackathon";
 const DEMO_PATIENT_IDENTIFIER = "demo-patient";
@@ -193,6 +194,33 @@ export const saveTranscriptToMedplum = async (
     documentReferenceId: String(savedDocument.id ?? ""),
     binaryId: String(savedBinary.id ?? ""),
   };
+};
+
+export const saveTranscriptToSearch = async (
+  result: VisitTranscriptionResult,
+  sourceFileName: string | null,
+): Promise<{
+  moss?: {
+    saved: boolean;
+    indexName?: string;
+    docCount?: number;
+  };
+  medplum: {
+    patientId: string;
+    encounterId: string;
+    documentReferenceId: string;
+    binaryId: string;
+  };
+}> => {
+  const medplum = await saveTranscriptToMedplum(result, sourceFileName);
+  const moss = await saveTranscriptToMoss(result, {
+    patientId: medplum.patientId,
+    encounterId: medplum.encounterId,
+    documentReferenceId: medplum.documentReferenceId,
+    sourceFileName,
+  });
+
+  return { medplum, moss };
 };
 
 export const hasMedplumConfiguration = (): boolean => {
